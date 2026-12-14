@@ -1,20 +1,29 @@
 """Update entities: one per tracked repository."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from awesomeversion import AwesomeVersion
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.loader import async_get_custom_components
 
 from .const import DOMAIN, REF_TYPE_RELEASE, SIGNAL_REPOS_CHANGED
+from .installer import InstallerError, has_brand_icon
 from .manager import PrivateHacsManager
 from .repository import Repository
+
+# From this version on Home Assistant serves the brand images of custom
+# integrations itself (/api/brands/integration/<domain>/icon.png).
+_LOCAL_BRANDS_SINCE = AwesomeVersion("2026.3.0b0")
 
 
 def _unique_id(key: str) -> str:
@@ -75,6 +84,7 @@ class PrivateHacsUpdateEntity(UpdateEntity):
     def __init__(self, manager: PrivateHacsManager, key: str) -> None:
         self._manager = manager
         self._key = key
+        self._own_icon = False
         repo = self._repo
         assert repo is not None
         self._attr_unique_id = _unique_id(key)
@@ -91,10 +101,48 @@ class PrivateHacsUpdateEntity(UpdateEntity):
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass, SIGNAL_REPOS_CHANGED, self.async_write_ha_state
-            )
+            async_dispatcher_connect(self.hass, SIGNAL_REPOS_CHANGED, self._on_changed)
         )
+        await self._async_refresh_own_icon()
+
+    @callback
+    def _on_changed(self) -> None:
+        self.async_write_ha_state()
+        self.hass.async_create_task(self._async_refresh_own_icon())
+
+    async def _async_refresh_own_icon(self) -> None:
+        """Find out whether the managed integration has an icon Home Assistant serves.
+
+        That needs a Home Assistant that serves local brand images, the
+        integration known to Home Assistant (loaded since the last start, so a
+        brand new install shows the fallback until the restart) and an
+        `icon.png` in its `brand/` folder.
+        """
+        repo = self._repo
+        name = repo.integration_name if repo else None
+        own = False
+        if name and AwesomeVersion(HA_VERSION) >= _LOCAL_BRANDS_SINCE:
+            known = await async_get_custom_components(self.hass)
+            if name in known:
+                try:
+                    own = await self.hass.async_add_executor_job(
+                        has_brand_icon,
+                        Path(self.hass.config.path("custom_components")),
+                        name,
+                    )
+                except InstallerError:
+                    own = False
+        if own != self._own_icon:
+            self._own_icon = own
+            self.async_write_ha_state()
+
+    @property
+    def entity_picture(self) -> str | None:
+        """The icon of the managed integration, else the one of Private HACS."""
+        repo = self._repo
+        if self._own_icon and repo and repo.integration_name:
+            return f"/api/brands/integration/{repo.integration_name}/icon.png"
+        return super().entity_picture
 
     @property
     def available(self) -> bool:

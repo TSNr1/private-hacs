@@ -272,6 +272,12 @@ def restore_backup(dest_root: Path, backup_root: Path, integration_name: str) ->
             shutil.rmtree(stage, ignore_errors=True)
 
 
+def has_brand_icon(dest_root: Path, integration_name: str) -> bool:
+    """True if the installed integration ships its own icon (brand/icon.png)."""
+    validate_integration_name(integration_name)
+    return (dest_root / integration_name / "brand" / "icon.png").is_file()
+
+
 def _manifest_version(folder: Path) -> str | None:
     try:
         data = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))

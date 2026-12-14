@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.3.1] - 2026-12-14
+
+Dieses Release zeigt in der Updates-Ansicht von Home Assistant bei jedem
+Eintrag das Icon der jeweiligen Integration an, statt für alle das Icon von
+Private HACS. Am Verhalten ändert sich sonst nichts.
+
+### Geändert
+
+- **Icon der verwalteten Integration:** Die Update-Entität eines Repositorys
+  verwendet jetzt das Bild `brand/icon.png` der installierten Integration, wenn
+  es das gibt. Voraussetzungen: Home Assistant 2026.3 oder neuer (ab dann liefert
+  Home Assistant die Bilder aus dem Integrationsordner selbst aus), die
+  Integration ist Home Assistant seit dem letzten Start bekannt und ihr Ordner
+  enthält `brand/icon.png`. Fehlt eine dieser Voraussetzungen, bleibt es beim
+  bisherigen Icon von Private HACS. Eine frisch installierte Integration zeigt
+  deshalb bis zum nächsten Neustart noch das Private-HACS-Icon.
+- Der Gerätekopf „Private HACS“ und die Reparaturhinweise behalten das
+  Private-HACS-Icon, denn sie gehören zu Private HACS selbst.
+
+### Neu
+
+- Tests: 6 neue Home-Assistant-Tests für die Icon-Auswahl (eigenes Icon, neuere
+  Versionen, ältere Version, kein Icon, Integration noch unbekannt, Icon taucht
+  nach einer Änderung auf) und ein Unit-Test für die Prüfung des Icons im
+  Ordner.
+
+### Hinweise
+
+- Nicht getestet: die Anzeige auf einer laufenden Home-Assistant-Instanz. Die
+  Testumgebung hat Home Assistant 2026.2.3, die Auswahl wurde dort mit einer
+  vorgetäuschten Versionsnummer geprüft. Die Adresse `/api/brands/integration/
+  <name>/icon.png` entspricht der, die Home Assistant selbst für Update-
+  Entitäten verwendet.
+
 ## [0.3.0] - 2026-12-14
 
 Dieses Release macht Updates umkehrbar und Private HACS auf Deutsch benutzbar:

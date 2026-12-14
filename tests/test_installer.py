@@ -250,6 +250,16 @@ class BackupTests(InstallerTestCase):
             with self.assertRaises(InstallerError):
                 call()
 
+    def test_has_brand_icon(self) -> None:
+        self.assertFalse(installer.has_brand_icon(self.dest_root, "foo"))
+        self.install(b"v1")
+        self.assertFalse(installer.has_brand_icon(self.dest_root, "foo"))
+        (self.dest_root / "foo" / "brand").mkdir()
+        (self.dest_root / "foo" / "brand" / "icon.png").write_bytes(b"x")
+        self.assertTrue(installer.has_brand_icon(self.dest_root, "foo"))
+        with self.assertRaises(InstallerError):
+            installer.has_brand_icon(self.dest_root, "..")
+
     def test_remove_backup(self) -> None:
         self.install(b"v1")
         self.install(b"v2")
