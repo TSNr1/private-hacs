@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.3.0] - 2026-12-14
+
+Dieses Release macht Updates umkehrbar und Private HACS auf Deutsch benutzbar:
+Wenn eine neue Version einer Integration Probleme macht, geht man mit einem
+Klick zur vorherigen zurück. Außerdem gibt es einen Diagnose-Download ohne
+Token und eine vollständige deutsche Übersetzung. Bestehende Einträge und
+Einstellungen funktionieren unverändert weiter, es sind keine Migrationen
+nötig.
+
+### Neu
+
+- **Rollback auf die vorherige Version:** Bei jeder Installation oder jedem
+  Update bleibt die ersetzte Version im Ordner `.private_hacs_backups/<name>/`
+  neben `custom_components/` erhalten (eine Version pro Integration, Home
+  Assistant lädt sie nie). Am Gerät des Repositorys gibt es den Button
+  „Vorherige Version wiederherstellen“, außerdem den Service
+  `private_hacs.rollback` mit `full_name`. Danach erscheint wie nach einem
+  Update der Reparaturhinweis zum Neustart. Die bisher installierte Version
+  wird zur neuen Sicherung, ein zweiter Klick geht also wieder vorwärts. Der
+  Button ist nicht verfügbar, solange keine frühere Version vorliegt, etwa
+  direkt nach der ersten Installation. Eine Neuinstallation derselben Version
+  überschreibt die Sicherung nicht, und das Entfernen eines Repositorys löscht
+  auch dessen Sicherung. Die Update-Entität zeigt die Version zusätzlich im
+  Attribut `previous_version`. Lässt sich die Sicherung nicht schreiben,
+  schlägt die Installation deshalb nicht fehl, sie wird nur ohne Rollback
+  ausgeführt und es steht eine Warnung im Log.
+- **Diagnose-Download:** Auf der Seite von Private HACS lässt sich eine
+  Diagnosedatei herunterladen. Sie enthält die verfolgten Repositorys mit
+  Versionen, Update- und Rollback-Zustand, die Manifest-Versionen im
+  installierten Ordner und in der Sicherung sowie die Home-Assistant-Version.
+  Das GitHub-Token ist geschwärzt.
+- **Deutsche Übersetzung:** Alle Texte (Einrichtung, Optionen, Services,
+  Button, Reparaturhinweis) gibt es jetzt auch auf Deutsch. Die Übersetzung
+  stammt von DeepL und verwendet die Sie-Form.
+- Tests: 10 neue Installer-Tests für Sicherung und Wiederherstellung, 4 für die
+  Versionsanzeige, 3 für die Übersetzungsdateien (gleiche Schlüssel und
+  Platzhalter) und 10 Home-Assistant-Tests für Rollback und Diagnose.
+
+### Geändert
+
+- Der Text im Neustart-Dialog spricht jetzt allgemein von geänderten Dateien
+  statt von einer Installation, weil derselbe Hinweis auch nach einem Rollback
+  erscheint.
+- Der Commit einer Version wird vor dem Herunterladen nachgeschlagen statt
+  danach. Das ist dieselbe Anfrage an GitHub, nur früher, damit erkannt wird,
+  ob wirklich eine andere Version installiert wird.
+
+### Hinweise
+
+- Nicht getestet: der Ablauf auf einer laufenden Home-Assistant-Instanz (Button,
+  Service, Diagnose-Download und deutsche Texte sind nur in der Testumgebung
+  geprüft).
+- Der Rollback stellt die Dateien wieder her. Einstellungen, die die
+  Integration selbst in ihrem Speicher abgelegt hat, bleiben unverändert.
+- In den Optionen („Repository verwalten“) gibt es noch keine
+  Rollback-Aktion, nur Button und Service.
+
 ## [0.2.1] - 2026-12-14
 
 Dieses Release gibt Private HACS ein eigenes Erscheinungsbild: Statt des

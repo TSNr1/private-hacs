@@ -136,6 +136,7 @@ class PrivateHacsUpdateEntity(UpdateEntity):
             "ref_type": repo.ref_type,
             "ref": repo.ref,
             "last_checked": repo.last_checked,
+            "previous_version": repo.previous_label,
         }
 
     async def async_install(

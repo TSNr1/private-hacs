@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import re
@@ -81,6 +82,8 @@ def install_from_tarball(
     tarball_bytes: bytes,
     dest_root: Path,
     integration_name: str | None,
+    backup_root: Path | None = None,
+    keep_backup: bool = True,
 ) -> tuple[str, Path]:
     """Extract `custom_components/<integration_name>/` into dest_root.
 
@@ -88,6 +91,12 @@ def install_from_tarball(
 
     The new version is unpacked into a staging folder first and swapped in at
     the end. If anything fails, the installed version stays untouched.
+
+    With `backup_root` the replaced version is kept there (one backup per
+    integration, outside of custom_components/) so it can be restored later.
+    `keep_backup=False` leaves an existing backup untouched. A first install
+    has nothing to keep and drops a stale backup of an earlier installation.
+    A backup that cannot be written never makes the install fail.
 
     Returns (integration_name, dest_path).
     """
@@ -161,7 +170,12 @@ def install_from_tarball(
                         shutil.copyfileobj(src, w)
                 # Symlinks, hard links and special files are skipped.
 
-            _swap_in(new_path, dest_path, stage / "old")
+            had_old = _swap_in(new_path, dest_path, stage / "old")
+            if backup_root is not None:
+                if had_old and keep_backup:
+                    _store_backup(stage / "old", backup_root, integration_name)
+                elif not had_old:
+                    remove_backup(backup_root, integration_name)
             return integration_name, dest_path
     except tarfile.TarError as err:
         raise InstallerError(f"Unreadable tarball: {err}") from err
@@ -172,8 +186,11 @@ def install_from_tarball(
             shutil.rmtree(stage, ignore_errors=True)
 
 
-def _swap_in(new_path: Path, dest_path: Path, backup: Path) -> None:
-    """Replace `dest_path` by `new_path`; restore the old version on failure."""
+def _swap_in(new_path: Path, dest_path: Path, backup: Path) -> bool:
+    """Replace `dest_path` by `new_path`; restore the old version on failure.
+
+    Returns True if there was an old version (now at `backup`).
+    """
     had_old = dest_path.exists() or dest_path.is_symlink()
     if had_old:
         os.replace(dest_path, backup)
@@ -183,6 +200,106 @@ def _swap_in(new_path: Path, dest_path: Path, backup: Path) -> None:
         if had_old:
             os.replace(backup, dest_path)
         raise
+    return had_old
+
+
+def _store_backup(old: Path, backup_root: Path, name: str) -> None:
+    """Move the replaced version to `backup_root/<name>` (best effort)."""
+    backup = backup_root / name
+    try:
+        backup_root.mkdir(parents=True, exist_ok=True)
+        if backup.exists() or backup.is_symlink():
+            shutil.rmtree(backup)
+        os.replace(old, backup)
+    except OSError as err:
+        _LOGGER.warning("Could not keep a backup of %s: %s", name, err)
+
+
+def has_backup(backup_root: Path, integration_name: str) -> bool:
+    """True if a backup of the integration exists."""
+    validate_integration_name(integration_name)
+    return (backup_root / integration_name).is_dir()
+
+
+def remove_backup(backup_root: Path, integration_name: str) -> None:
+    """Delete the backup of the integration, if there is one."""
+    validate_integration_name(integration_name)
+    target = backup_root / integration_name
+    if target.is_symlink():
+        target.unlink()
+    elif target.exists():
+        shutil.rmtree(target, ignore_errors=True)
+
+
+def restore_backup(dest_root: Path, backup_root: Path, integration_name: str) -> None:
+    """Swap the installed version with the backup.
+
+    The version that was installed becomes the new backup, so running this a
+    second time goes forward again. If anything fails, nothing changes.
+    """
+    validate_integration_name(integration_name)
+    dest_path = dest_root / integration_name
+    backup = backup_root / integration_name
+    if not backup.is_dir():
+        raise InstallerError(f"No backup of '{integration_name}' available")
+
+    stage: Path | None = None
+    try:
+        stage = Path(tempfile.mkdtemp(prefix=".private_hacs_", dir=dest_root.parent))
+        current = stage / "current"
+        had_current = dest_path.exists() or dest_path.is_symlink()
+        if had_current:
+            os.replace(dest_path, current)
+        try:
+            os.replace(backup, dest_path)
+        except OSError:
+            if had_current:
+                os.replace(current, dest_path)
+            raise
+        if had_current:
+            try:
+                os.replace(current, backup)
+            except OSError as err:
+                _LOGGER.warning(
+                    "Could not keep the replaced version of %s: %s",
+                    integration_name,
+                    err,
+                )
+    except OSError as err:
+        raise InstallerError(f"File operation failed: {err}") from err
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
+def _manifest_version(folder: Path) -> str | None:
+    try:
+        data = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) else None
+
+
+def _count_files(folder: Path) -> int:
+    return sum(1 for p in folder.rglob("*") if p.is_file())
+
+
+def describe_integration(
+    dest_root: Path, backup_root: Path, integration_name: str
+) -> dict:
+    """Facts about the installed and the backed-up folder (for diagnostics)."""
+    validate_integration_name(integration_name)
+    installed = dest_root / integration_name
+    backup = backup_root / integration_name
+    return {
+        "installed": installed.is_dir(),
+        "installed_manifest_version": _manifest_version(installed),
+        "installed_files": _count_files(installed) if installed.is_dir() else 0,
+        "backup": backup.is_dir(),
+        "backup_manifest_version": _manifest_version(backup),
+        "backup_files": _count_files(backup) if backup.is_dir() else 0,
+    }
 
 
 def remove_integration(dest_root: Path, integration_name: str) -> bool:

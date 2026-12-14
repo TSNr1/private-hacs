@@ -29,6 +29,11 @@ integration.
 - **Restart reminder** as a repair issue with a "restart now" button.
 - Safe updates: a new version is unpacked into a staging folder and swapped in
   at the end, so a failed update leaves the installed version untouched.
+- **Rollback**: the version that an update replaced is kept, so you can go back
+  with one click (see "Going back to the previous version").
+- **Diagnostics download** with the token redacted (device page → Download
+  diagnostics).
+- Texts in English and German.
 - Size limits for downloads (50 MiB) and unpacked integrations (100 MiB).
 
 Themes, frontend cards, AppDaemon apps, and other HACS categories are out of
@@ -108,6 +113,26 @@ lets you pick a tracked repo and:
 There is no background polling. Private HACS only contacts GitHub when you
 explicitly add, install, or update a repo.
 
+## Going back to the previous version
+
+Every install or update keeps the version it replaced in
+`.private_hacs_backups/<integration>/` next to `custom_components/` (one
+version per integration; Home Assistant never loads it). If the new version
+misbehaves, press **Restore previous version** on the device of the repository
+(or call `private_hacs.rollback` with `full_name`) and restart Home Assistant.
+The version that was installed becomes the new backup, so pressing the button
+a second time goes forward again. The button is unavailable while there is no
+previous version, for example right after the first install. Reinstalling the
+very same version does not replace the stored backup, and removing a
+repository deletes its backup as well.
+
+## Diagnostics
+
+On the Private HACS page choose **Download diagnostics**. The file lists the
+tracked repositories, their versions, the update and rollback state, the
+manifest versions found on disk and in the backup, and the Home Assistant
+version. The GitHub token is redacted.
+
 ## Service API (optional)
 
 Everything the UI does is also exposed as services if you want to drive it
@@ -123,7 +148,8 @@ data:
 ```
 
 Other services: `private_hacs.install`, `private_hacs.update`,
-`private_hacs.remove_repository`.
+`private_hacs.remove_repository`, `private_hacs.check_updates`,
+`private_hacs.rollback`.
 
 ## Repository layout requirements
 

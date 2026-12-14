@@ -1,0 +1,148 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Private HACS",
+        "description": "Fügen Sie ein persönliches GitHub-Zugriffstoken (PAT) ein. Es gibt zwei Möglichkeiten, eines zu erstellen:\n\n- **[Klassisches PAT (vorausgefüllt mit dem Geltungsbereich „repo“)]({classic_url})** – funktioniert für jedes private Repo, auf das Ihr Konto Zugriff hat.\n- **[Fein abgestuftes PAT]({fine_url})** – sicherer: Beschränken Sie den Geltungsbereich auf genau die Repos, die Sie installieren möchten, mit **Repository-Berechtigungen → Inhalt: Nur-Lese-Zugriff**.\n\nDas Token wird im verschlüsselten Konfigurationsspeicher von Home Assistant gespeichert.",
+        "data": {
+          "github_token": "GitHub-Token"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Private HACS erneut authentifizieren",
+        "description": "Das aktuelle GitHub-Token ist nicht mehr gültig. Fügen Sie ein neues ein. Sie können [ein klassisches PAT erstellen]({classic_url}) oder ein [fein abgestuftes PAT]({fine_url}).",
+        "data": {
+          "github_token": "GitHub-Token"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "GitHub hat das Token abgelehnt.",
+      "cannot_connect": "GitHub konnte nicht erreicht werden."
+    },
+    "abort": {
+      "already_configured": "Die Integration „Private HACS“ ist bereits konfiguriert.",
+      "reauth_successful": "Token aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Private HACS",
+        "description": "Was möchten Sie mit „Private HACS“ tun?",
+        "menu_options": {
+          "add_repository": "Ein privates Repository hinzufügen",
+          "manage_repository": "Ein überwachtes Repository verwalten / installieren / aktualisieren",
+          "update_token": "GitHub-Token aktualisieren"
+        }
+      },
+      "add_repository": {
+        "title": "Ein privates Repository hinzufügen",
+        "description": "Fügen Sie die URL des GitHub-Repositorys oder „owner/repo“ ein. Wählen Sie aus, wie Sie es verfolgen möchten.\n\n_Hinweis: Nach einer erfolgreichen Installation müssen Sie Home Assistant neu starten, damit die neue Integration geladen wird. Eine Reparaturmeldung erinnert Sie daran und bietet Ihnen an, das Programm neu zu starten._\n\n{detail}",
+        "data": {
+          "full_name": "Repository (URL oder owner/repo)",
+          "ref_type": "Verfolgen Sie das Repository über",
+          "ref": "Tag / Zweig / Commit (erforderlich für Tag, Zweig, Commit)",
+          "integration_name": "Name des Integrationsordners (nur, wenn das Repo mehrere enthält)",
+          "install_now": "Sofort nach dem Hinzufügen installieren"
+        }
+      },
+      "manage_repository": {
+        "title": "Wählen Sie ein verfolgtes Repository aus",
+        "description": "Wählen Sie das Repository aus, auf das Sie eine Aktion anwenden möchten.",
+        "data": {
+          "full_name": "Repository"
+        }
+      },
+      "repository_action": {
+        "title": "{repo}",
+        "description": "Wählen Sie eine Aktion aus. Bei „Installieren“ bzw. „Aktualisieren“ werden Änderungen im Verzeichnis `custom_components/` vorgenommen; damit diese wirksam werden, muss Home Assistant neu gestartet werden.\n\n{detail}",
+        "data": {
+          "action": "Aktion"
+        }
+      },
+      "installed_confirmation": {
+        "title": "Installiert",
+        "description": "**{repo}** wurde unter `custom_components/{integration}/` installiert (Version: `{version}`).\n\n## Neustart erforderlich\n\nHome Assistant muss **neu gestartet** werden, damit die neue Integration geladen wird. Die Dateien befinden sich zwar auf der Festplatte, sind aber noch nicht aktiv.\n\nGehen Sie zu **Entwickler-Tools → YAML → Neustart** oder nutzen Sie das Systemmenü.\n\nKlicken Sie auf **Absenden**, um diesen Dialog zu schließen."
+      },
+      "update_token": {
+        "title": "GitHub-Token aktualisieren",
+        "description": "Ersetzen Sie das gespeicherte Token durch ein neues persönliches Zugriffstoken.",
+        "data": {
+          "github_token": "GitHub-Token"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "GitHub hat das Token abgelehnt.",
+      "cannot_connect": "GitHub konnte nicht erreicht werden.",
+      "add_failed": "Das Repository konnte nicht hinzugefügt werden: {detail}",
+      "install_failed": "Das Repository wurde hinzugefügt, die Installation ist jedoch fehlgeschlagen: {detail}",
+      "action_failed": "Aktion fehlgeschlagen: {detail}"
+    },
+    "abort": {
+      "no_repositories": "Es werden noch keine Repositorys verfolgt. Fügen Sie zunächst eines hinzu."
+    }
+  },
+  "services": {
+    "add_repository": {
+      "name": "Repository hinzufügen",
+      "description": "Ein GitHub-Repository überwachen, damit es installiert und auf dem neuesten Stand gehalten werden kann."
+    },
+    "remove_repository": {
+      "name": "Repository entfernen",
+      "description": "Die Verfolgung eines Repositorys beenden und dessen installierte Dateien löschen."
+    },
+    "install": {
+      "name": "Installieren",
+      "description": "Laden Sie ein verwaltetes Repository herunter und speichern Sie es im Ordner „custom_components/“."
+    },
+    "update": {
+      "name": "Aktualisierung",
+      "description": "Ein verfolgtes Repository an seiner aktuellen Referenz erneut installieren."
+    },
+    "check_updates": {
+      "name": "Nach Updates suchen",
+      "description": "Frage bei GitHub nach, ob für die installierten Repositorys neuere Versionen verfügbar sind.",
+      "fields": {
+        "full_name": {
+          "name": "Repository",
+          "description": "Repository im Format „owner/repo“. Lassen Sie das Feld leer, um alle installierten Repositorys zu überprüfen."
+        }
+      }
+    },
+    "rollback": {
+      "name": "Vorherige Version wiederherstellen",
+      "description": "Stellt die Version wieder her, die durch die letzte Installation oder das letzte Update ersetzt wurde. Führen Sie den Vorgang ein zweites Mal aus, um wieder zur neueren Version zurückzukehren.",
+      "fields": {
+        "full_name": {
+          "name": "Repository",
+          "description": "Repository im Format „owner/repo“."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "check_updates": {
+        "name": "Nach Updates suchen"
+      },
+      "restore_previous": {
+        "name": "Vorherige Version wiederherstellen"
+      }
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Für {integration} ist ein Neustart erforderlich",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Home Assistant neu starten?",
+            "description": "Die Dateien von **{repo}** im Verzeichnis `custom_components/{integration}/` wurden geändert (Version `{version}`). Der neue Code wird erst nach einem Neustart geladen.\n\nKlicken Sie hier, um Home Assistant jetzt neu zu starten."
+          }
+        }
+      }
+    }
+  }
+}

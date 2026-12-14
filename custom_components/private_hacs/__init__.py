@@ -23,6 +23,7 @@ from .const import (
     SERVICE_CHECK_UPDATES,
     SERVICE_INSTALL,
     SERVICE_REMOVE_REPOSITORY,
+    SERVICE_ROLLBACK,
     SERVICE_UPDATE,
     VALID_REF_TYPES,
 )
@@ -93,6 +94,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             SERVICE_INSTALL,
             SERVICE_UPDATE,
             SERVICE_CHECK_UPDATES,
+            SERVICE_ROLLBACK,
         ):
             if hass.services.has_service(DOMAIN, svc):
                 hass.services.async_remove(DOMAIN, svc)
@@ -117,11 +119,17 @@ def _register_services(hass: HomeAssistant) -> None:
     async def install_or_update(call: ServiceCall) -> None:
         await get_manager(hass).install_or_update(call.data[CONF_FULL_NAME])
 
+    async def rollback(call: ServiceCall) -> None:
+        await get_manager(hass).rollback(call.data[CONF_FULL_NAME])
+
     async def check_updates(call: ServiceCall) -> None:
         await get_manager(hass).async_check_updates(call.data.get(CONF_FULL_NAME))
 
     hass.services.async_register(
         DOMAIN, SERVICE_CHECK_UPDATES, check_updates, schema=CHECK_UPDATES_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_ROLLBACK, rollback, schema=INSTALL_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_ADD_REPOSITORY, add_repository, schema=ADD_REPO_SCHEMA

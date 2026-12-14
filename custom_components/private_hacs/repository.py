@@ -26,6 +26,10 @@ class Repository:
     latest_version: str | None = None
     latest_sha: str | None = None
     last_checked: str | None = None  # ISO 8601, UTC
+    # The version that was replaced by the last install. Its files are kept in
+    # the backup folder, so it can be restored with one click.
+    previous_version: str | None = None
+    previous_sha: str | None = None
 
     @property
     def key(self) -> str:
@@ -72,6 +76,24 @@ class Repository:
             return _sha7(self.installed_sha) or self.installed_version
         base = self.ref or self.installed_version
         sha = _sha7(self.installed_sha)
+        return f"{base}@{sha}" if base and sha else base
+
+    @property
+    def can_rollback(self) -> bool:
+        """True if the version before the last install can be restored."""
+        return bool(self.previous_version or self.previous_sha)
+
+    @property
+    def previous_label(self) -> str | None:
+        """Human readable version that a rollback would restore."""
+        if not self.can_rollback:
+            return None
+        if self.ref_type == REF_TYPE_RELEASE:
+            return self.previous_version
+        if self.ref_type == REF_TYPE_COMMIT:
+            return _sha7(self.previous_sha) or self.previous_version
+        base = self.ref or self.previous_version
+        sha = _sha7(self.previous_sha)
         return f"{base}@{sha}" if base and sha else base
 
     @property
