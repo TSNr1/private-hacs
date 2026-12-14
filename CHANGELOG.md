@@ -39,6 +39,13 @@ nichts an der Bedienung; bestehende Einträge funktionieren unverändert weiter.
 - Tests für Installer und GitHub-Client (27 Fälle) sowie ein Test-Job in der
   CI.
 
+### Geändert
+
+- Drei Stilhinweise von Ruff (Import-Reihenfolge in `__init__.py` und
+  `config_flow.py`, Anführungszeichen in `repository.py`) sind automatisch
+  korrigiert, damit der Ruff-Check in der CI grün ist. Das Verhalten ändert
+  sich dadurch nicht.
+
 ### Nicht getestet
 
 - Die Änderungen sind per Unit-Test geprüft, aber noch nicht auf einer echten
