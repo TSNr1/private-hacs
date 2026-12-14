@@ -75,3 +75,18 @@ update:
       required: true
       selector:
         text:
+
+check_updates:
+  name: Check for updates
+  description: >-
+    Ask GitHub whether the installed repositories have newer versions. The
+    result shows up on the update entities. Private HACS never checks on its
+    own.
+  fields:
+    full_name:
+      name: Repository
+      description: >-
+        Repository in 'owner/repo' format. Leave empty to check all installed
+        repositories.
+      selector:
+        text:

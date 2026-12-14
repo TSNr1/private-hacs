@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.2.0] - 2026-12-14
+
+Dieses Release macht Updates sichtbar: Jedes installierte Repository erscheint
+jetzt als Update-Entität im Updates-Dashboard von Home Assistant, und der
+Neustart-Hinweis ist ein Repair-Issue mit Neustart-Knopf. Private HACS fragt
+weiterhin nicht von selbst bei GitHub nach, bestehende Einträge funktionieren
+unverändert weiter.
+
+### Neu
+
+- **Update-Entitäten:** Pro verfolgtem Repository gibt es eine `update`-Entität
+  mit installierter und verfügbarer Version, Release-Link und Installation per
+  Klick. Bei Release-Tracking wird der Release-Tag verglichen, bei Branch- und
+  Tag-Tracking der Commit-SHA (Anzeige zum Beispiel `main@1a2b3c4`), ein fest
+  eingestellter Commit hat nie ein Update. Bis zur ersten Prüfung ist der Zustand
+  `unknown`. Neu hinzugefügte oder entfernte Repositories legen Entität und Gerät
+  automatisch an beziehungsweise entfernen sie.
+- **Manuelles Prüfen:** Der Button „Check for updates“ am Gerät „Private HACS“
+  und der Service `private_hacs.check_updates` (optional mit `full_name`) fragen
+  GitHub einmalig ab. Das Ergebnis wird gespeichert und überlebt Neustarts.
+  Rate-Limit und abgelehnte Tokens werden verständlich gemeldet.
+- **Repair-Issue „Restart required“:** Nach einer Installation oder einem Update
+  erscheint ein Hinweis unter Einstellungen → Reparaturen mit Knopf zum
+  sofortigen Neustart. Er verschwindet von selbst, sobald Home Assistant
+  neu gestartet wurde, und wird beim Entfernen des Repositories zurückgenommen.
+- Tests in einer echten Home-Assistant-Testumgebung (14 Fälle, eigener CI-Job)
+  und 10 weitere Unit-Tests für die Versionslogik.
+
+### Geändert
+
+- Die Benachrichtigung „… ready“ nach einer Installation ist durch das
+  Repair-Issue ersetzt. Der Dialog nach der Installation in den Optionen bleibt
+  unverändert.
+- `manifest.json`: Abhängigkeit `repairs` ergänzt.
+- Der Speicher wird um die Felder `latest_version`, `latest_sha` und
+  `last_checked` erweitert. Bestehende Daten werden ohne Migration weiter
+  gelesen.
+
+### Nicht auf einer echten Instanz getestet
+
+- Die Änderungen sind in der Home-Assistant-Testumgebung geprüft, aber noch
+  nicht auf einem echten Home Assistant mit echter GitHub-Verbindung. Insbesondere
+  Aussehen und Beschriftung des Repair-Dialogs sind ungesehen.
+
 ## [0.1.1] - 2026-12-14
 
 Dieses Release macht Installation und Update robuster und sicherer. Es ändert

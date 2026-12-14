@@ -23,6 +23,10 @@ integration.
   Designed for repos you control yourself, where you already know when there's
   something new to pull.
 - Path-traversal-safe tarball extraction.
+- **Update entities**: every installed repository shows up as an `update`
+  entity (Settings → Updates) with installed and latest version. You can
+  install the update right there.
+- **Restart reminder** as a repair issue with a "restart now" button.
 - Safe updates: a new version is unpacked into a staging folder and swapped in
   at the end, so a failed update leaves the installed version untouched.
 - Size limits for downloads (50 MiB) and unpacked integrations (100 MiB).
@@ -54,6 +58,25 @@ Home Assistant `config/custom_components/` directory and restart.
      with **Repository permissions → Contents: Read-only**.
 
    The token is stored in Home Assistant's encrypted config-entry store.
+
+## Checking for updates
+
+Private HACS does not look for updates on its own. Press the **Check for
+updates** button of the Private HACS device (or call the
+`private_hacs.check_updates` service, optionally with `full_name`) when you
+want to know. The result is kept across restarts and shown on the update
+entities:
+
+- *release* tracking compares the latest release tag,
+- *branch* and *tag* tracking compare the commit SHA (shown as `main@1a2b3c4`),
+- a pinned *commit* never has an update.
+
+Until the first check an update entity is `unknown`. Installing from the update
+entity does the same as the **Install / update** action in the options.
+
+After an install or update a repair issue "Restart required" appears. It
+disappears by itself when Home Assistant has restarted; the issue also offers a
+button to restart right away.
 
 ## Adding a private repository (UI)
 

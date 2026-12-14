@@ -38,7 +38,7 @@
       },
       "add_repository": {
         "title": "Add a private repository",
-        "description": "Paste the GitHub repository URL or 'owner/repo'. Choose how you want to track it.\n\n_Note: after a successful install you'll need to restart Home Assistant for the new integration to load. A persistent notification will remind you._\n\n{detail}",
+        "description": "Paste the GitHub repository URL or 'owner/repo'. Choose how you want to track it.\n\n_Note: after a successful install you'll need to restart Home Assistant for the new integration to load. A repair issue will remind you and offer to restart._\n\n{detail}",
         "data": {
           "full_name": "Repository (URL or owner/repo)",
           "ref_type": "Track by",
@@ -100,6 +100,36 @@
     "update": {
       "name": "Update",
       "description": "Re-install a tracked repository at its current ref."
+    },
+    "check_updates": {
+      "name": "Check for updates",
+      "description": "Ask GitHub whether the installed repositories have newer versions.",
+      "fields": {
+        "full_name": {
+          "name": "Repository",
+          "description": "Repository in 'owner/repo' format. Leave empty to check all installed repositories."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "check_updates": {
+        "name": "Check for updates"
+      }
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Restart required for {integration}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restart Home Assistant?",
+            "description": "**{repo}** was installed as `custom_components/{integration}/` (version `{version}`). The files are on disk, but the new code is only loaded after a restart.\n\nSubmit to restart Home Assistant now."
+          }
+        }
+      }
     }
   }
 }

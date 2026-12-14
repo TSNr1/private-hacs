@@ -5,6 +5,7 @@ import logging
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv
@@ -19,6 +20,7 @@ from .const import (
     DOMAIN,
     REF_TYPE_BRANCH,
     SERVICE_ADD_REPOSITORY,
+    SERVICE_CHECK_UPDATES,
     SERVICE_INSTALL,
     SERVICE_REMOVE_REPOSITORY,
     SERVICE_UPDATE,
@@ -29,6 +31,8 @@ from .manager import PrivateHacsManager, get_manager
 from .store import RepositoryStore
 
 _LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [Platform.BUTTON, Platform.UPDATE]
 
 ADD_REPO_SCHEMA = vol.Schema(
     {
@@ -44,6 +48,8 @@ ADD_REPO_SCHEMA = vol.Schema(
 REMOVE_REPO_SCHEMA = vol.Schema({vol.Required(CONF_FULL_NAME): cv.string})
 
 INSTALL_SCHEMA = vol.Schema({vol.Required(CONF_FULL_NAME): cv.string})
+
+CHECK_UPDATES_SCHEMA = vol.Schema({vol.Optional(CONF_FULL_NAME): cv.string})
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -71,10 +77,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
 
     _register_services(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
     hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if not hass.data.get(DOMAIN):
         for svc in (
@@ -82,6 +92,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             SERVICE_REMOVE_REPOSITORY,
             SERVICE_INSTALL,
             SERVICE_UPDATE,
+            SERVICE_CHECK_UPDATES,
         ):
             if hass.services.has_service(DOMAIN, svc):
                 hass.services.async_remove(DOMAIN, svc)
@@ -106,6 +117,12 @@ def _register_services(hass: HomeAssistant) -> None:
     async def install_or_update(call: ServiceCall) -> None:
         await get_manager(hass).install_or_update(call.data[CONF_FULL_NAME])
 
+    async def check_updates(call: ServiceCall) -> None:
+        await get_manager(hass).async_check_updates(call.data.get(CONF_FULL_NAME))
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_CHECK_UPDATES, check_updates, schema=CHECK_UPDATES_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_ADD_REPOSITORY, add_repository, schema=ADD_REPO_SCHEMA
     )
