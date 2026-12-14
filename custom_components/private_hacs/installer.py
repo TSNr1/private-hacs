@@ -3,15 +3,33 @@ from __future__ import annotations
 
 import io
 import logging
+import os
+import re
 import shutil
 import tarfile
+import tempfile
 from pathlib import Path
 
 _LOGGER = logging.getLogger(__name__)
 
+# Upper bound for the unpacked size of one integration (protects against
+# decompression bombs; the download itself is limited separately).
+MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
+
+# Integration folders are Home Assistant domains: lowercase letters, digits
+# and underscores. Everything else (".", "..", "a/b", "My-Int") is refused.
+_NAME_RE = re.compile(r"^[a-z0-9_]+$")
+
 
 class InstallerError(Exception):
     """Raised on extraction problems."""
+
+
+def validate_integration_name(name: str) -> str:
+    """Return `name` if it is a valid integration folder name, else raise."""
+    if not isinstance(name, str) or not _NAME_RE.match(name):
+        raise InstallerError(f"Invalid integration name: {name!r}")
+    return name
 
 
 def _is_within(base: Path, target: Path) -> bool:
@@ -23,27 +41,40 @@ def _is_within(base: Path, target: Path) -> bool:
         return False
 
 
+def _top_level(members: list[tarfile.TarInfo]) -> str:
+    top_dirs = {m.name.split("/", 1)[0] for m in members if m.name}
+    if len(top_dirs) != 1:
+        raise InstallerError("Unexpected tarball structure")
+    return next(iter(top_dirs))
+
+
+def _integration_names(
+    members: list[tarfile.TarInfo], cc_prefix: str
+) -> set[str]:
+    """Names of valid integration folders below custom_components/."""
+    names: set[str] = set()
+    for m in members:
+        if not m.name.startswith(cc_prefix):
+            continue
+        rel = m.name[len(cc_prefix):]
+        if not rel:
+            continue
+        first, sep, _ = rel.partition("/")
+        # Only folders count; loose files (README.md, ...) are no integrations.
+        if (sep or m.isdir()) and _NAME_RE.match(first):
+            names.add(first)
+    return names
+
+
 def list_integrations(tarball_bytes: bytes) -> list[str]:
     """Return integration directory names found under custom_components/."""
-    with tarfile.open(fileobj=io.BytesIO(tarball_bytes), mode="r:gz") as tf:
-        members = tf.getmembers()
-        top_dirs = {m.name.split("/", 1)[0] for m in members if m.name}
-        if len(top_dirs) != 1:
-            raise InstallerError("Unexpected tarball structure")
-        (top,) = top_dirs
-
-        cc_prefix = f"{top}/custom_components/"
-        names: set[str] = set()
-        for m in members:
-            if not m.name.startswith(cc_prefix):
-                continue
-            rel = m.name[len(cc_prefix):]
-            if not rel:
-                continue
-            first = rel.split("/", 1)[0]
-            if first:
-                names.add(first)
-        return sorted(names)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(tarball_bytes), mode="r:gz") as tf:
+            members = tf.getmembers()
+            top = _top_level(members)
+            return sorted(_integration_names(members, f"{top}/custom_components/"))
+    except tarfile.TarError as err:
+        raise InstallerError(f"Unreadable tarball: {err}") from err
 
 
 def install_from_tarball(
@@ -55,81 +86,107 @@ def install_from_tarball(
 
     If integration_name is None, the repo must contain exactly one integration.
 
+    The new version is unpacked into a staging folder first and swapped in at
+    the end. If anything fails, the installed version stays untouched.
+
     Returns (integration_name, dest_path).
     """
-    with tarfile.open(fileobj=io.BytesIO(tarball_bytes), mode="r:gz") as tf:
-        members = tf.getmembers()
-        top_dirs = {m.name.split("/", 1)[0] for m in members if m.name}
-        if len(top_dirs) != 1:
-            raise InstallerError("Unexpected tarball structure")
-        (top,) = top_dirs
+    if integration_name:
+        validate_integration_name(integration_name)
 
-        cc_prefix = f"{top}/custom_components/"
-        cc_members = [m for m in members if m.name.startswith(cc_prefix)]
-        if not cc_members:
-            raise InstallerError(
-                "Repo has no custom_components/ folder"
-            )
+    stage: Path | None = None
+    try:
+        with tarfile.open(fileobj=io.BytesIO(tarball_bytes), mode="r:gz") as tf:
+            members = tf.getmembers()
+            top = _top_level(members)
 
-        names: set[str] = set()
-        for m in cc_members:
-            rel = m.name[len(cc_prefix):]
-            if not rel:
-                continue
-            first = rel.split("/", 1)[0]
-            if first:
-                names.add(first)
+            cc_prefix = f"{top}/custom_components/"
+            if not any(m.name.startswith(cc_prefix) for m in members):
+                raise InstallerError("Repo has no custom_components/ folder")
 
-        if integration_name and integration_name not in names:
-            raise InstallerError(
-                f"Integration '{integration_name}' not found in repo "
-                f"(found: {sorted(names)})"
-            )
+            names = _integration_names(members, cc_prefix)
 
-        if not integration_name:
-            if len(names) != 1:
+            if integration_name and integration_name not in names:
                 raise InstallerError(
-                    f"Repo has {len(names)} integrations: {sorted(names)}; "
-                    "specify integration_name"
+                    f"Integration '{integration_name}' not found in repo "
+                    f"(found: {sorted(names)})"
                 )
-            integration_name = next(iter(names))
 
-        target_prefix = f"{cc_prefix}{integration_name}/"
-        dest_path = dest_root / integration_name
+            if not integration_name:
+                if len(names) != 1:
+                    raise InstallerError(
+                        f"Repo has {len(names)} integrations: {sorted(names)}; "
+                        "specify integration_name"
+                    )
+                integration_name = next(iter(names))
 
-        if not _is_within(dest_root, dest_path):
-            raise InstallerError("Refusing to install outside dest_root")
+            target_prefix = f"{cc_prefix}{integration_name}/"
+            selected = [m for m in members if m.name.startswith(target_prefix)]
 
-        if dest_path.exists():
-            shutil.rmtree(dest_path)
-        dest_path.mkdir(parents=True)
+            total = sum(m.size for m in selected if m.isfile())
+            if total > MAX_EXTRACTED_BYTES:
+                raise InstallerError(
+                    f"Integration is too large ({total} bytes unpacked, "
+                    f"limit {MAX_EXTRACTED_BYTES})"
+                )
 
-        for m in members:
-            if not m.name.startswith(target_prefix):
-                continue
-            rel = m.name[len(target_prefix):]
-            if not rel:
-                continue
-            out = dest_path / rel
-            if not _is_within(dest_path, out):
-                raise InstallerError(f"Path traversal blocked: {m.name}")
-            if m.isdir():
-                out.mkdir(parents=True, exist_ok=True)
-            elif m.isfile():
-                out.parent.mkdir(parents=True, exist_ok=True)
-                src = tf.extractfile(m)
-                if src is None:
+            dest_path = dest_root / integration_name
+            if not _is_within(dest_root, dest_path):
+                raise InstallerError("Refusing to install outside dest_root")
+
+            # Staging next to custom_components/ (same file system, so the
+            # final rename is atomic) but outside of it, so HA never sees
+            # half-written integrations.
+            stage = Path(
+                tempfile.mkdtemp(prefix=".private_hacs_", dir=dest_root.parent)
+            )
+            new_path = stage / "new"
+            new_path.mkdir()
+
+            for m in selected:
+                rel = m.name[len(target_prefix):]
+                if not rel:
                     continue
-                with open(out, "wb") as w:
-                    w.write(src.read())
-            elif m.issym() or m.islnk():
-                # Skip symlinks for safety.
-                continue
+                out = new_path / rel
+                if not _is_within(new_path, out):
+                    raise InstallerError(f"Path traversal blocked: {m.name}")
+                if m.isdir():
+                    out.mkdir(parents=True, exist_ok=True)
+                elif m.isfile():
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    src = tf.extractfile(m)
+                    if src is None:
+                        continue
+                    with src, open(out, "wb") as w:
+                        shutil.copyfileobj(src, w)
+                # Symlinks, hard links and special files are skipped.
 
-        return integration_name, dest_path
+            _swap_in(new_path, dest_path, stage / "old")
+            return integration_name, dest_path
+    except tarfile.TarError as err:
+        raise InstallerError(f"Unreadable tarball: {err}") from err
+    except OSError as err:
+        raise InstallerError(f"File operation failed: {err}") from err
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
+def _swap_in(new_path: Path, dest_path: Path, backup: Path) -> None:
+    """Replace `dest_path` by `new_path`; restore the old version on failure."""
+    had_old = dest_path.exists() or dest_path.is_symlink()
+    if had_old:
+        os.replace(dest_path, backup)
+    try:
+        os.replace(new_path, dest_path)
+    except OSError:
+        if had_old:
+            os.replace(backup, dest_path)
+        raise
 
 
 def remove_integration(dest_root: Path, integration_name: str) -> bool:
+    validate_integration_name(integration_name)
     target = dest_root / integration_name
     if not _is_within(dest_root, target):
         raise InstallerError("Refusing to remove outside dest_root")
