@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.1] - 2026-12-14
+
+Dieses Release gibt Private HACS ein eigenes Erscheinungsbild: Statt des
+Platzhalters „icon not available“ zeigt Home Assistant jetzt ein Symbol an,
+ein weißes Haus mit Schlüsselloch auf blauem Grund. Am Verhalten der
+Integration ändert sich nichts, bestehende Einträge und Einstellungen
+bleiben unverändert.
+
+### Neu
+
+- **Eigenes Icon und Logo:** Im Ordner `custom_components/private_hacs/brand/`
+  liegen `icon.png` (256 px), `icon@2x.png` (512 px), `logo.png` und
+  `logo@2x.png`. Home Assistant ab Version 2026.3 liest diese Bilder
+  direkt aus dem Integrationsordner und zeigt sie bei den Integrationen, im
+  Updates-Dashboard, bei den Geräten und bei den Reparaturhinweisen an. Ältere
+  Versionen zeigen weiterhin den Platzhalter. Das Motiv ist eigenständig
+  gezeichnet und lehnt sich weder an das Home-Assistant- noch an das
+  HACS-Logo an.
+- Nicht getestet: Die Anzeige in einer laufenden Home-Assistant-Instanz. Nach
+  dem Update und einem Neustart kann es nötig sein, die Browserseite einmal
+  hart neu zu laden, weil Bilder zwischengespeichert werden.
+
 ## [0.2.0] - 2026-12-14
 
 Dieses Release macht Updates sichtbar: Jedes installierte Repository erscheint
