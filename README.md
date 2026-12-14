@@ -23,6 +23,9 @@ integration.
   Designed for repos you control yourself, where you already know when there's
   something new to pull.
 - Path-traversal-safe tarball extraction.
+- Safe updates: a new version is unpacked into a staging folder and swapped in
+  at the end, so a failed update leaves the installed version untouched.
+- Size limits for downloads (50 MiB) and unpacked integrations (100 MiB).
 
 Themes, frontend cards, AppDaemon apps, and other HACS categories are out of
 scope. This is integrations only.

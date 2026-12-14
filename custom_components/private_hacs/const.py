@@ -29,6 +29,9 @@ STORAGE_VERSION = 1
 GITHUB_API_BASE = "https://api.github.com"
 USER_AGENT = "private-hacs"
 
+# Largest tarball (compressed) that will be downloaded into memory.
+MAX_TARBALL_BYTES = 50 * 1024 * 1024
+
 SERVICE_ADD_REPOSITORY = "add_repository"
 SERVICE_REMOVE_REPOSITORY = "remove_repository"
 SERVICE_INSTALL = "install"

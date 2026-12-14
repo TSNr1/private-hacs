@@ -21,6 +21,7 @@ from .installer import (
     InstallerError,
     install_from_tarball,
     remove_integration,
+    validate_integration_name,
 )
 from .repository import Repository
 from .store import RepositoryStore
@@ -79,6 +80,12 @@ class PrivateHacsManager:
             raise HomeAssistantError(
                 f"A ref is required when ref_type is '{ref_type}'"
             )
+
+        if integration_name:
+            try:
+                validate_integration_name(integration_name)
+            except InstallerError as err:
+                raise HomeAssistantError(str(err)) from err
 
         if self.store.get(full_name):
             raise HomeAssistantError(f"{full_name} is already tracked")
@@ -200,10 +207,21 @@ class PrivateHacsManager:
         return None
 
     async def _commit_for_ref(self, repo: Repository, ref: str) -> str | None:
-        if repo.ref_type == REF_TYPE_BRANCH:
-            return await self.client.get_branch_commit(repo.full_name, ref)
-        if repo.ref_type in (REF_TYPE_RELEASE, REF_TYPE_TAG):
-            return await self.client.get_tag_commit(repo.full_name, ref)
+        # The SHA is informational only: the files are already installed, so a
+        # failing lookup must not turn the whole install into an error.
+        try:
+            if repo.ref_type == REF_TYPE_BRANCH:
+                return await self.client.get_branch_commit(repo.full_name, ref)
+            if repo.ref_type in (REF_TYPE_RELEASE, REF_TYPE_TAG):
+                return await self.client.get_tag_commit(repo.full_name, ref)
+        except GitHubError as err:
+            _LOGGER.warning(
+                "Could not look up the commit of %s@%s: %s",
+                repo.full_name,
+                ref,
+                err,
+            )
+            return None
         if repo.ref_type == REF_TYPE_COMMIT:
             return ref
         return None
