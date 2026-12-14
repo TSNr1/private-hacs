@@ -36,3 +36,9 @@ SERVICE_ADD_REPOSITORY = "add_repository"
 SERVICE_REMOVE_REPOSITORY = "remove_repository"
 SERVICE_INSTALL = "install"
 SERVICE_UPDATE = "update"
+SERVICE_CHECK_UPDATES = "check_updates"
+
+# Fired (dispatcher) whenever repositories or their state change.
+SIGNAL_REPOS_CHANGED = f"{DOMAIN}_repos_changed"
+
+ISSUE_RESTART_PREFIX = "restart_required_"
