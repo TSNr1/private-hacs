@@ -63,5 +63,31 @@ class UpdateDetectionTests(unittest.TestCase):
         self.assertFalse(repo.checked)
 
 
+class RollbackLabelTests(unittest.TestCase):
+    def test_no_previous_version(self) -> None:
+        repo = Repository("o/r", "release", None, "foo", "v2.0.0", A)
+        self.assertFalse(repo.can_rollback)
+        self.assertIsNone(repo.previous_label)
+
+    def test_labels_follow_the_ref_type(self) -> None:
+        release = Repository("o/r", "release", None, "foo", "v2", A, previous_version="v1", previous_sha=B)
+        self.assertTrue(release.can_rollback)
+        self.assertEqual(release.previous_label, "v1")
+        branch = Repository("o/r", "branch", "main", "foo", "main", A, previous_version="main", previous_sha=B)
+        self.assertEqual(branch.previous_label, "main@bbbbbbb")
+        commit = Repository("o/r", "commit", A, "foo", A[:7], A, previous_version="bbbbbbb", previous_sha=B)
+        self.assertEqual(commit.previous_label, "bbbbbbb")
+
+    def test_sha_alone_is_enough(self) -> None:
+        repo = Repository("o/r", "branch", "main", "foo", "main", A, previous_sha=B)
+        self.assertTrue(repo.can_rollback)
+        self.assertEqual(repo.previous_label, "main@bbbbbbb")
+
+    def test_old_stored_data_has_no_previous_version(self) -> None:
+        repo = Repository.from_dict({"full_name": "o/r", "installed_version": "v1"})
+        self.assertFalse(repo.can_rollback)
+        self.assertIn("previous_version", repo.to_dict())
+
+
 if __name__ == "__main__":
     unittest.main()

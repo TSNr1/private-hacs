@@ -47,7 +47,11 @@ class InstallerTestCase(unittest.TestCase):
         self.dest_root.mkdir()
 
     def staging_leftovers(self) -> list[str]:
-        return [p.name for p in self.config.iterdir() if p.name.startswith(".private_hacs_")]
+        return [
+            p.name
+            for p in self.config.iterdir()
+            if p.name.startswith(".private_hacs_") and p.name != ".private_hacs_backups"
+        ]
 
 
 class InstallTests(InstallerTestCase):
@@ -171,3 +175,109 @@ class SafetyTests(InstallerTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackupTests(InstallerTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.backup_root = self.config / ".private_hacs_backups"
+
+    def install(self, content: bytes, **kwargs) -> None:
+        tarball = make_tarball({"custom_components/foo/code.py": content})
+        installer.install_from_tarball(
+            tarball, self.dest_root, "foo", self.backup_root, **kwargs
+        )
+
+    def test_update_keeps_the_replaced_version(self) -> None:
+        self.install(b"v1")
+        self.assertFalse(installer.has_backup(self.backup_root, "foo"))
+        self.install(b"v2")
+        self.assertEqual((self.dest_root / "foo" / "code.py").read_bytes(), b"v2")
+        self.assertEqual((self.backup_root / "foo" / "code.py").read_bytes(), b"v1")
+        self.assertTrue(installer.has_backup(self.backup_root, "foo"))
+        self.assertEqual(self.staging_leftovers(), [])
+
+    def test_only_one_backup_is_kept(self) -> None:
+        self.install(b"v1")
+        self.install(b"v2")
+        self.install(b"v3")
+        self.assertEqual((self.backup_root / "foo" / "code.py").read_bytes(), b"v2")
+
+    def test_keep_backup_false_leaves_the_backup_alone(self) -> None:
+        self.install(b"v1")
+        self.install(b"v2")
+        self.install(b"v2", keep_backup=False)
+        self.assertEqual((self.backup_root / "foo" / "code.py").read_bytes(), b"v1")
+
+    def test_first_install_drops_a_stale_backup(self) -> None:
+        (self.backup_root / "foo").mkdir(parents=True)
+        (self.backup_root / "foo" / "code.py").write_bytes(b"stale")
+        self.install(b"v1")
+        self.assertFalse(installer.has_backup(self.backup_root, "foo"))
+
+    def test_unwritable_backup_location_does_not_fail_the_install(self) -> None:
+        self.install(b"v1")
+        self.backup_root.write_bytes(b"i am a file, not a folder")
+        self.install(b"v2")
+        self.assertEqual((self.dest_root / "foo" / "code.py").read_bytes(), b"v2")
+        self.assertEqual(self.staging_leftovers(), [])
+
+    def test_restore_swaps_and_goes_forward_again(self) -> None:
+        self.install(b"v1")
+        self.install(b"v2")
+        installer.restore_backup(self.dest_root, self.backup_root, "foo")
+        self.assertEqual((self.dest_root / "foo" / "code.py").read_bytes(), b"v1")
+        self.assertEqual((self.backup_root / "foo" / "code.py").read_bytes(), b"v2")
+        installer.restore_backup(self.dest_root, self.backup_root, "foo")
+        self.assertEqual((self.dest_root / "foo" / "code.py").read_bytes(), b"v2")
+        self.assertEqual((self.backup_root / "foo" / "code.py").read_bytes(), b"v1")
+        self.assertEqual(self.staging_leftovers(), [])
+
+    def test_restore_without_backup_changes_nothing(self) -> None:
+        self.install(b"v1")
+        with self.assertRaises(InstallerError):
+            installer.restore_backup(self.dest_root, self.backup_root, "foo")
+        self.assertEqual((self.dest_root / "foo" / "code.py").read_bytes(), b"v1")
+        self.assertEqual(self.staging_leftovers(), [])
+
+    def test_names_are_validated(self) -> None:
+        for call in (
+            lambda: installer.has_backup(self.backup_root, ".."),
+            lambda: installer.remove_backup(self.backup_root, "a/b"),
+            lambda: installer.restore_backup(self.dest_root, self.backup_root, "."),
+            lambda: installer.describe_integration(self.dest_root, self.backup_root, ".."),
+        ):
+            with self.assertRaises(InstallerError):
+                call()
+
+    def test_remove_backup(self) -> None:
+        self.install(b"v1")
+        self.install(b"v2")
+        installer.remove_backup(self.backup_root, "foo")
+        self.assertFalse(installer.has_backup(self.backup_root, "foo"))
+        installer.remove_backup(self.backup_root, "foo")
+
+    def test_describe_integration(self) -> None:
+        tarball = make_tarball(
+            {
+                "custom_components/foo/manifest.json": b'{"version": "1.0.0"}',
+                "custom_components/foo/code.py": b"a",
+            }
+        )
+        installer.install_from_tarball(tarball, self.dest_root, "foo", self.backup_root)
+        newer = make_tarball({"custom_components/foo/manifest.json": b'{"version": "2.0.0"}'})
+        installer.install_from_tarball(newer, self.dest_root, "foo", self.backup_root)
+        info = installer.describe_integration(self.dest_root, self.backup_root, "foo")
+        self.assertEqual(
+            info,
+            {
+                "installed": True,
+                "installed_manifest_version": "2.0.0",
+                "installed_files": 1,
+                "backup": True,
+                "backup_manifest_version": "1.0.0",
+                "backup_files": 2,
+            },
+        )
+        gone = installer.describe_integration(self.dest_root, self.backup_root, "nothing")
+        self.assertFalse(gone["installed"] or gone["backup"])

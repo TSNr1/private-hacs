@@ -110,12 +110,25 @@
           "description": "Repository in 'owner/repo' format. Leave empty to check all installed repositories."
         }
       }
+    },
+    "rollback": {
+      "name": "Restore previous version",
+      "description": "Restores the version that the last install or update replaced. Run it a second time to switch back to the newer version.",
+      "fields": {
+        "full_name": {
+          "name": "Repository",
+          "description": "Repository in 'owner/repo' format."
+        }
+      }
     }
   },
   "entity": {
     "button": {
       "check_updates": {
         "name": "Check for updates"
+      },
+      "restore_previous": {
+        "name": "Restore previous version"
       }
     }
   },
@@ -126,7 +139,7 @@
         "step": {
           "confirm": {
             "title": "Restart Home Assistant?",
-            "description": "**{repo}** was installed as `custom_components/{integration}/` (version `{version}`). The files are on disk, but the new code is only loaded after a restart.\n\nSubmit to restart Home Assistant now."
+            "description": "The files of **{repo}** in `custom_components/{integration}/` were changed (version `{version}`). The new code is only loaded after a restart.\n\nSubmit to restart Home Assistant now."
           }
         }
       }

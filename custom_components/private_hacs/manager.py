@@ -12,6 +12,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BACKUP_DIR_NAME,
     DOMAIN,
     ISSUE_RESTART_PREFIX,
     REF_TYPE_BRANCH,
@@ -29,8 +30,12 @@ from .github import (
 )
 from .installer import (
     InstallerError,
+    describe_integration,
+    has_backup,
     install_from_tarball,
+    remove_backup,
     remove_integration,
+    restore_backup,
     validate_integration_name,
 )
 from .repository import Repository
@@ -65,6 +70,10 @@ class PrivateHacsManager:
     @property
     def _custom_components_dir(self) -> Path:
         return Path(self.hass.config.path("custom_components"))
+
+    @property
+    def _backup_dir(self) -> Path:
+        return Path(self.hass.config.path(BACKUP_DIR_NAME))
 
     @staticmethod
     def parse_repo_input(value: str) -> str:
@@ -139,6 +148,9 @@ class PrivateHacsManager:
                     remove_integration,
                     self._custom_components_dir,
                     repo.integration_name,
+                )
+                await self.hass.async_add_executor_job(
+                    remove_backup, self._backup_dir, repo.integration_name
                 )
             except InstallerError as err:
                 _LOGGER.warning("Could not delete integration files: %s", err)
@@ -229,6 +241,18 @@ class PrivateHacsManager:
                 f"({repo.ref_type}={repo.ref!r})"
             )
 
+        new_version = ref if repo.ref_type != REF_TYPE_COMMIT else ref[:7]
+        # Looked up before the install so that a reinstall of the very same
+        # version does not push the older backup out.
+        new_sha = await self._commit_for_ref(repo, ref)
+        old_version, old_sha = repo.installed_version, repo.installed_sha
+        had_installed = repo.installed
+        if old_sha and new_sha:
+            same_version = old_sha == new_sha
+        else:
+            same_version = old_version == new_version
+        keep_backup = had_installed and not same_version
+
         try:
             tarball = await self.client.download_tarball(repo.full_name, ref)
         except GitHubError as err:
@@ -243,15 +267,28 @@ class PrivateHacsManager:
                 tarball,
                 dest_root,
                 repo.integration_name,
+                self._backup_dir,
+                keep_backup,
             )
         except InstallerError as err:
             raise HomeAssistantError(f"Install failed: {err}") from err
 
         repo.integration_name = integration_name
-        repo.installed_sha = await self._commit_for_ref(repo, ref)
-        repo.installed_version = (
-            ref if repo.ref_type != REF_TYPE_COMMIT else ref[:7]
-        )
+        repo.installed_sha = new_sha
+        repo.installed_version = new_version
+        if keep_backup:
+            # Only claim a rollback target if the files are really there.
+            if await self.hass.async_add_executor_job(
+                has_backup, self._backup_dir, integration_name
+            ):
+                repo.previous_version = old_version
+                repo.previous_sha = old_sha
+            else:
+                repo.previous_version = None
+                repo.previous_sha = None
+        elif not had_installed:
+            repo.previous_version = None
+            repo.previous_sha = None
         # What was just installed is the newest state we know of.
         if repo.ref_type == REF_TYPE_RELEASE:
             repo.latest_version = ref
@@ -266,6 +303,13 @@ class PrivateHacsManager:
             integration_name,
         )
 
+        self._create_restart_issue(repo)
+        self._notify_changed()
+
+        return repo
+
+    def _create_restart_issue(self, repo: Repository) -> None:
+        """Ask for a restart: the files on disk changed."""
         version_label = repo.installed_version or (
             repo.installed_sha[:7] if repo.installed_sha else "?"
         )
@@ -274,20 +318,84 @@ class PrivateHacsManager:
         ir.async_create_issue(
             self.hass,
             DOMAIN,
-            f"{ISSUE_RESTART_PREFIX}{integration_name}",
+            f"{ISSUE_RESTART_PREFIX}{repo.integration_name}",
             is_fixable=True,
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="restart_required",
             translation_placeholders={
-                "integration": integration_name,
+                "integration": repo.integration_name or "?",
                 "repo": repo.full_name,
                 "version": version_label,
             },
         )
-        self._notify_changed()
 
+    async def rollback(self, full_name_or_url: str) -> Repository:
+        """Go back to the version that the last install replaced.
+
+        The version that is installed now becomes the new backup, so doing it
+        again goes forward again. A restart is needed to load the files.
+        """
+        full_name = self.parse_repo_input(full_name_or_url)
+        repo = self.store.get(full_name)
+        if not repo:
+            raise HomeAssistantError(f"{full_name} is not tracked")
+        if not repo.can_rollback or not repo.integration_name:
+            raise HomeAssistantError(
+                f"No previous version of {full_name} is stored"
+            )
+
+        try:
+            await self.hass.async_add_executor_job(
+                restore_backup,
+                self._custom_components_dir,
+                self._backup_dir,
+                repo.integration_name,
+            )
+        except InstallerError as err:
+            raise HomeAssistantError(f"Rollback failed: {err}") from err
+
+        (
+            repo.installed_version,
+            repo.installed_sha,
+            repo.previous_version,
+            repo.previous_sha,
+        ) = (
+            repo.previous_version,
+            repo.previous_sha,
+            repo.installed_version,
+            repo.installed_sha,
+        )
+        self.store.upsert(repo)
+        await self.store.async_save()
+
+        _LOGGER.info(
+            "Restored the previous version of %s in custom_components/%s — "
+            "restart HA to load",
+            full_name,
+            repo.integration_name,
+        )
+        self._create_restart_issue(repo)
+        self._notify_changed()
         return repo
+
+    async def async_describe_files(self) -> dict[str, dict]:
+        """Facts about installed and backed-up folders, per repository."""
+        names = {
+            repo.full_name: repo.integration_name
+            for repo in self.store.all()
+            if repo.integration_name
+        }
+
+        def _collect() -> dict[str, dict]:
+            return {
+                full_name: describe_integration(
+                    self._custom_components_dir, self._backup_dir, name
+                )
+                for full_name, name in names.items()
+            }
+
+        return await self.hass.async_add_executor_job(_collect)
 
     async def _resolve_ref(self, repo: Repository) -> str | None:
         if repo.ref_type == REF_TYPE_RELEASE:
